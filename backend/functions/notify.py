@@ -56,8 +56,8 @@ def escalate_handler(event, context):
         return {"run_id": run_id, "escalated": []}
     names = ", ".join(n["vendor_name"] for n in pend)
     sns.publish(TopicArn=os.environ["TOPIC_ARN"],
-                Subject="ESCALATION: vendors have not confirmed",
-                Message=f"No confirmation yet from: {names}.\n"
+                Subject=f"ESCALATION ({run_id}): vendors have not confirmed",
+                Message=f"Run {run_id}: no confirmation yet from: {names}.\n"
                         f"Call them directly before the changed timings start.\n\n- Shaadi OS")
     for n in pend:
         table.update_item(Key={"pk": PK, "sk": n["sk"]},

@@ -27,6 +27,11 @@ def _resp(code, body):
 
 
 def seed_handler(event, context):
+    old = table.query(KeyConditionExpression=Key("pk").eq(WEDDING_PK))["Items"]
+    stale = [i for i in old if i["sk"].split("#")[0] in ("RUN", "NOTIFY", "ARRANGEMENT")]
+    with table.batch_writer() as b:
+        for i in stale:
+            b.delete_item(Key={"pk": i["pk"], "sk": i["sk"]})
     items = build_wedding()
     with table.batch_writer() as batch:
         for it in items:
@@ -39,5 +44,6 @@ def get_wedding_handler(event, context):
     out = {v: [] for v in KINDS.values()}
     for it in res["Items"]:
         it.pop("pk", None)
+        it.pop("token", None)
         out[KINDS[it["sk"].split("#")[0]]].append(it)
     return _resp(200, out)
