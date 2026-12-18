@@ -104,6 +104,7 @@ export default function App() {
   const [rsvp, setRsvp] = useState({ family: "Malhotra", size: "5", wheelchairs: "1", elders: "1" });
   const [rsvpRes, setRsvpRes] = useState(null);
   const [rsvpText, setRsvpText] = useState("");
+  const [flow, setFlow] = useState(null);
   const [rsvpParsed, setRsvpParsed] = useState(null);
 
   const load = useCallback(async () => {
@@ -128,7 +129,19 @@ export default function App() {
     await call("/schedule/approve", "POST", { option_key: o.key, changes: ripple.changes });
     setRipple(null); await load();
   });
-  const reset = () => act("reset", async () => { await call("/seed", "POST"); setSeat(null); setRipple(null); setRsvpRes(null); await load(); });
+  const reset = () => act("reset", async () => { await call("/seed", "POST"); setSeat(null); setRipple(null); setRsvpRes(null); setFlow(null); await load(); });
+
+  const runFlow = () => act("flow", async () => {
+    setFlow({ status: "RUNNING", steps: [] });
+    const { execution_id } = await call("/seating/solve-flow", "POST");
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const st = await call("/seating/solve-flow/" + execution_id);
+      setFlow(st);
+      if (st.status !== "RUNNING") break;
+    }
+    setSeat(null); setRsvpRes(null); await load();
+  });
 
   const parseRsvp = () => act("parse", async () => {
     const r = await call("/seating/rsvp/parse", "POST", { text: rsvpText });
@@ -207,8 +220,20 @@ export default function App() {
           <>
             <div className="toolbar">
               <button className="btn" disabled={!!busy} onClick={solveSeating}>{busy === "seat" ? "Seating everyone…" : "Seat the guests"}</button>
+              <button className="btn ghost" disabled={!!busy} onClick={runFlow}>{busy === "flow" ? "Running workflow..." : "Run as workflow"}</button>
               {arr && <span className="muted">Penalty score <span className="mono">{arr.cost}</span> (lower is better)</span>}
             </div>
+            {flow && (
+              <div className={"alert " + (flow.status === "SUCCEEDED" ? "ok" : flow.status === "RUNNING" ? "warn" : "bad")}>
+                {flow.status === "SUCCEEDED" ? <Check size={16} /> : <Info size={16} />}
+                <span>
+                  Step Functions: <b>{flow.status}</b>
+                  {flow.steps?.length > 0 && <span className="mono"> {flow.steps.join(" > ")}</span>}
+                  {flow.result?.summary && <> . {flow.result.summary}</>}
+                  {flow.cause && <> . {flow.cause}</>}
+                </span>
+              </div>
+            )}
             {seat?.issues?.map((i, k) => <div key={k} className="alert bad"><Info size={16} />Impossible: {i}</div>)}
             {arr?.ok && <div className="alert ok"><Check size={16} />All hard rules hold: capacity, wheelchair access, no conflicting pairs.</div>}
             {arr?.violations.map((v, k) => <div key={k} className="alert bad"><Info size={16} />{v}</div>)}

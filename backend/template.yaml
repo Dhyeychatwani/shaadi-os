@@ -319,6 +319,144 @@ Resources:
             Path: /v/{token}
             Method: POST
 
+  SeatValidateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: seating_flow.validate_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref WeddingTable
+
+  SeatSolveFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: seating_flow.solve_step_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref WeddingTable
+
+  SeatExplainFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: seating_flow.explain_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+
+  SeatSaveFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: seating_flow.save_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WeddingTable
+
+  SeatingMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      DefinitionSubstitutions:
+        ValidateArn: !GetAtt SeatValidateFunction.Arn
+        SolveArn: !GetAtt SeatSolveFunction.Arn
+        ExplainArn: !GetAtt SeatExplainFunction.Arn
+        SaveArn: !GetAtt SeatSaveFunction.Arn
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref SeatValidateFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref SeatSolveFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref SeatExplainFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref SeatSaveFunction
+      Definition:
+        Comment: Validate, solve, explain and save a seating plan
+        StartAt: ValidateInputs
+        States:
+          ValidateInputs:
+            Type: Task
+            Resource: "${ValidateArn}"
+            Next: CheckFeasible
+          CheckFeasible:
+            Type: Choice
+            Choices:
+              - Variable: $.issue_count
+                NumericGreaterThan: 0
+                Next: ImpossibleSeating
+            Default: SolveSeating
+          ImpossibleSeating:
+            Type: Fail
+            Error: ImpossibleSeating
+            CausePath: $.cause
+          SolveSeating:
+            Type: Task
+            Resource: "${SolveArn}"
+            Next: ExplainPlan
+          ExplainPlan:
+            Type: Task
+            Resource: "${ExplainArn}"
+            Next: SavePlan
+          SavePlan:
+            Type: Task
+            Resource: "${SaveArn}"
+            End: true
+
+  SeatFlowStartFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: seating_flow.start_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+          STATE_MACHINE_ARN: !Ref SeatingMachine
+      Policies:
+        - StepFunctionsExecutionPolicy:
+            StateMachineName: !GetAtt SeatingMachine.Name
+      Events:
+        Start:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /seating/solve-flow
+            Method: POST
+
+  SeatFlowStatusFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: seating_flow.status_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+          STATE_MACHINE_ARN: !Ref SeatingMachine
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - states:DescribeExecution
+                - states:GetExecutionHistory
+              Resource: !Sub "arn:aws:states:${AWS::Region}:${AWS::AccountId}:execution:${SeatingMachine.Name}:*"
+      Events:
+        Status:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /seating/solve-flow/{id}
+            Method: GET
+
 Outputs:
   ApiUrl:
     Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com"
