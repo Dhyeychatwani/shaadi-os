@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Armchair, Activity, RotateCcw, Accessibility, Snowflake, Lock, Check, Info } from "lucide-react";
 
-const API = import.meta.env.VITE_API_URL;
+const API = import.meta.env.VITE_API_URL || "https://8hxtuiyrvg.execute-api.ap-southeast-2.amazonaws.com";
 const DEMO = "Baraat 30 minutes late hai. Photographer ko extra 15 minutes chahiye, but DJ has to finish by 11 PM.";
 const BIG = "Baraat 90 minutes late hai";
 
