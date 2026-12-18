@@ -69,6 +69,24 @@ Resources:
             ApiId: !Ref Api
             Path: /wedding
             Method: GET
+  SolveSeatingFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: seating.solve_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WeddingTable
+      Events:
+        Solve:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /seating/solve
+            Method: POST
 
 Outputs:
   ApiUrl:

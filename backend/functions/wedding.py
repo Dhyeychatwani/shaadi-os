@@ -10,7 +10,7 @@ from sample_data import build_wedding
 table = boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"])
 WEDDING_PK = "WEDDING#demo"
 KINDS = {"GUEST": "guests", "TABLE": "tables", "EVENT": "events",
-         "VENDOR": "vendors", "CONSTRAINT": "constraints"}
+         "VENDOR": "vendors", "CONSTRAINT": "constraints","ARRANGEMENT": "arrangements"}
 
 
 def _num(o):
