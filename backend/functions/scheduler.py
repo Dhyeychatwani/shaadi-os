@@ -60,6 +60,8 @@ def run(events, changes=(), shrink=False):
         if e:
             e["s"] += int(c.get("delay_min") or 0)
             e["d"] += int(c.get("extra_min") or 0)
+            if c.get("deadline_end"):
+                e["dl"] = to_min(c["deadline_end"])
     start, end, free = {}, {}, {}
     rows, conflicts = [], []
     for i in _order(ev):

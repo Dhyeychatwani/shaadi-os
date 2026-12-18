@@ -107,6 +107,32 @@ Resources:
             Path: /schedule/preview
             Method: POST
 
+  RippleFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: ripple.ripple_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+          USE_BEDROCK: "false"
+          BEDROCK_MODEL: apac.amazon.nova-micro-v1:0
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref WeddingTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource: "*"
+      Events:
+        Ripple:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /schedule/ripple
+            Method: POST
+
 Outputs:
   ApiUrl:
     Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com"
