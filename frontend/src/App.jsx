@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Armchair, Activity, RotateCcw, Accessibility, Snowflake, Lock, Check, Info } from "lucide-react";
+import { Armchair, Activity, RotateCcw, Accessibility, Snowflake, Lock, Check, Info, UserPlus } from "lucide-react";
 
 const API = import.meta.env.VITE_API_URL || "https://8hxtuiyrvg.execute-api.ap-southeast-2.amazonaws.com";
 const DEMO = "Baraat 30 minutes late hai. Photographer ko extra 15 minutes chahiye, but DJ has to finish by 11 PM.";
@@ -101,6 +101,8 @@ export default function App() {
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [sel, setSel] = useState("t01");
+  const [rsvp, setRsvp] = useState({ family: "Malhotra", size: "5", wheelchairs: "1", elders: "1" });
+  const [rsvpRes, setRsvpRes] = useState(null);
 
   const load = useCallback(async () => {
     try { setData(await call("/wedding")); } catch (e) { setErr(String(e.message || e)); }
@@ -124,7 +126,18 @@ export default function App() {
     await call("/schedule/approve", "POST", { option_key: o.key, changes: ripple.changes });
     setRipple(null); await load();
   });
-  const reset = () => act("reset", async () => { await call("/seed", "POST"); setSeat(null); setRipple(null); await load(); });
+  const reset = () => act("reset", async () => { await call("/seed", "POST"); setSeat(null); setRipple(null); setRsvpRes(null); await load(); });
+
+  const submitRsvp = () => act("rsvp", async () => {
+    const res = await call("/seating/rsvp", "POST", {
+      family: rsvp.family, size: Number(rsvp.size),
+      wheelchairs: Number(rsvp.wheelchairs), elders: Number(rsvp.elders),
+    });
+    setRsvpRes(res); setSeat(null);
+    const first = (res.new_guest_ids || [])[0];
+    if (first && res.assignment[first]) setSel(res.assignment[first]);
+    await load();
+  });
 
   if (!data) return <div className="loading">{err || "Setting up the mandap…"}</div>;
 
@@ -142,6 +155,10 @@ export default function App() {
   const notes = run ? (data.notifications || []).filter((n) => n.run_id === run.run_id) : [];
   const selTable = tables.find((t) => t.id === sel);
   const selGuests = byTable[sel] || [];
+  const movedIds = new Set((rsvpRes?.moved || []).map((m) => m.id));
+  const newIds = new Set(rsvpRes?.new_guest_ids || []);
+  const fld = { display: "flex", flexDirection: "column", gap: 4, fontSize: 12 };
+  const inp = { padding: "8px 10px", border: "1px solid var(--line)", borderRadius: 6, background: "transparent", font: "inherit", color: "inherit", width: 120 };
 
   return (
     <div className="shell">
@@ -187,6 +204,41 @@ export default function App() {
             {arr?.ok && <div className="alert ok"><Check size={16} />All hard rules hold: capacity, wheelchair access, no conflicting pairs.</div>}
             {arr?.violations.map((v, k) => <div key={k} className="alert bad"><Info size={16} />{v}</div>)}
 
+            <section className="panel" style={{ marginBottom: 20 }}>
+              <div className="panel-h">
+                <h3><UserPlus size={16} /> Late RSVP</h3>
+                <span className="muted">A family just said yes? We adjust the plan with the fewest moves.</span>
+              </div>
+              <div className="toolbar" style={{ marginBottom: 0, flexWrap: "wrap", alignItems: "flex-end" }}>
+                <label style={fld}>Family name
+                  <input style={{ ...inp, width: 160 }} value={rsvp.family} onChange={(e) => setRsvp({ ...rsvp, family: e.target.value })} />
+                </label>
+                <label style={fld}>Party size
+                  <input style={inp} type="number" min="1" max="30" value={rsvp.size} onChange={(e) => setRsvp({ ...rsvp, size: e.target.value })} />
+                </label>
+                <label style={fld}>Wheelchair users
+                  <input style={inp} type="number" min="0" value={rsvp.wheelchairs} onChange={(e) => setRsvp({ ...rsvp, wheelchairs: e.target.value })} />
+                </label>
+                <label style={fld}>Elders (need warm spot)
+                  <input style={inp} type="number" min="0" value={rsvp.elders} onChange={(e) => setRsvp({ ...rsvp, elders: e.target.value })} />
+                </label>
+                <button className="btn" disabled={!!busy || !arr} onClick={submitRsvp}>{busy === "rsvp" ? "Adjusting the plan…" : "Add and re-seat"}</button>
+              </div>
+              {!arr && <p className="muted" style={{ marginBottom: 0 }}>Seat the guests first, then add late RSVPs.</p>}
+              {rsvpRes && (
+                <div style={{ marginTop: 14 }}>
+                  <div className={"alert " + (rsvpRes.ok ? "ok" : "bad")}>{rsvpRes.ok ? <Check size={16} /> : <Info size={16} />}{rsvpRes.summary}</div>
+                  <p className="muted">Newcomers placed: {Object.entries(rsvpRes.placed || {}).map(([k, v]) => `${v} at ${k}`).join(", ")}</p>
+                  {rsvpRes.moved.length > 0 && (
+                    <>
+                      <p className="muted" style={{ marginBottom: 4 }}>Existing guests moved, only because a hard rule needed it:</p>
+                      <ul className="notes">{rsvpRes.moved.map((m) => <li key={m.id}>{m.name}: {m.from_name} → <b>{m.to_name}</b></li>)}</ul>
+                    </>
+                  )}
+                </div>
+              )}
+            </section>
+
             <div className="split">
               <section className="panel">
                 <div className="panel-h">
@@ -218,7 +270,9 @@ export default function App() {
                       : <ul className="roster">
                           {selGuests.map((g) => (
                             <li key={g.id}>
-                              <span>{g.name} <span className="muted">· {g.group}</span></span>
+                              <span>{g.name} <span className="muted">· {g.group}</span>
+                                {movedIds.has(g.id) && <span className="chip" style={{ marginLeft: 6 }}>moved</span>}
+                                {newIds.has(g.id) && <span className="chip" style={{ marginLeft: 6 }}>new</span>}</span>
                               <span className="chip">
                                 {g.wheelchair && <Accessibility size={13} />}
                                 {g.needs_warm && <Snowflake size={13} />}
