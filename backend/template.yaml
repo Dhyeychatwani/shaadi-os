@@ -114,6 +114,19 @@ Resources:
             ApiId: !Ref Api
             Path: /seating/rsvp
             Method: POST
+  RsvpParseFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: rsvp_parser.parse_handler
+      Events:
+        RsvpParse:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /seating/rsvp/parse
+            Method: POST
+
   SchedulePreviewFunction:
     Type: AWS::Serverless::Function
     Properties:

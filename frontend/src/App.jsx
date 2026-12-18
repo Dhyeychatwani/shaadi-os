@@ -103,6 +103,8 @@ export default function App() {
   const [sel, setSel] = useState("t01");
   const [rsvp, setRsvp] = useState({ family: "Malhotra", size: "5", wheelchairs: "1", elders: "1" });
   const [rsvpRes, setRsvpRes] = useState(null);
+  const [rsvpText, setRsvpText] = useState("");
+  const [rsvpParsed, setRsvpParsed] = useState(null);
 
   const load = useCallback(async () => {
     try { setData(await call("/wedding")); } catch (e) { setErr(String(e.message || e)); }
@@ -127,6 +129,13 @@ export default function App() {
     setRipple(null); await load();
   });
   const reset = () => act("reset", async () => { await call("/seed", "POST"); setSeat(null); setRipple(null); setRsvpRes(null); await load(); });
+
+  const parseRsvp = () => act("parse", async () => {
+    const r = await call("/seating/rsvp/parse", "POST", { text: rsvpText });
+    setRsvp({ family: r.family || rsvp.family, size: String(r.size ?? rsvp.size),
+              wheelchairs: String(r.wheelchairs), elders: String(r.elders) });
+    setRsvpParsed(r);
+  });
 
   const submitRsvp = () => act("rsvp", async () => {
     const res = await call("/seating/rsvp", "POST", {
@@ -209,6 +218,18 @@ export default function App() {
                 <h3><UserPlus size={16} /> Late RSVP</h3>
                 <span className="muted">A family just said yes? We adjust the plan with the fewest moves.</span>
               </div>
+              <div className="toolbar" style={{ marginBottom: 12 }}>
+                <input style={{ ...inp, flex: 1, width: "auto", minWidth: 220 }} value={rsvpText}
+                  placeholder="e.g. Malhotra family ke 5 log aur aa rahe hain, ek wheelchair par"
+                  onChange={(e) => setRsvpText(e.target.value)} />
+                <button className="btn ghost" disabled={!!busy || !rsvpText.trim()} onClick={parseRsvp}>{busy === "parse" ? "Reading…" : "Fill the form"}</button>
+              </div>
+              {rsvpParsed && (
+                <p className="muted" style={{ marginTop: 0 }}>
+                  Read by <b>{rsvpParsed.parser}</b>. Check the fields below, then press Add and re-seat.
+                  {rsvpParsed.missing.length > 0 && <> Could not find: <b>{rsvpParsed.missing.join(", ")}</b>, please fill it in.</>}
+                </p>
+              )}
               <div className="toolbar" style={{ marginBottom: 0, flexWrap: "wrap", alignItems: "flex-end" }}>
                 <label style={fld}>Family name
                   <input style={{ ...inp, width: 160 }} value={rsvp.family} onChange={(e) => setRsvp({ ...rsvp, family: e.target.value })} />
