@@ -2,6 +2,15 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: Shaadi OS backend
 
+Parameters:
+  NotifyEmail:
+    Type: String
+    Description: Email that receives the vendor and escalation messages
+  ApiBaseUrl:
+    Type: String
+    Default: https://8hxtuiyrvg.execute-api.ap-southeast-2.amazonaws.com
+    Description: Public base URL of the HTTP API, used in vendor confirm links
+
 Globals:
   Function:
     Runtime: python3.12
@@ -131,6 +140,153 @@ Resources:
           Properties:
             ApiId: !Ref Api
             Path: /schedule/ripple
+            Method: POST
+
+  NotifyTopic:
+    Type: AWS::SNS::Topic
+
+  NotifySubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref NotifyTopic
+      Protocol: email
+      Endpoint: !Ref NotifyEmail
+
+  NotifyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: notify.notify_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+          TOPIC_ARN: !Ref NotifyTopic
+          API_URL: !Ref ApiBaseUrl
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WeddingTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt NotifyTopic.TopicName
+
+  CheckFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: notify.check_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+          TOPIC_ARN: !Ref NotifyTopic
+          API_URL: "unused"
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref WeddingTable
+
+  EscalateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: notify.escalate_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+          TOPIC_ARN: !Ref NotifyTopic
+          API_URL: "unused"
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WeddingTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt NotifyTopic.TopicName
+
+  RippleMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      DefinitionSubstitutions:
+        NotifyArn: !GetAtt NotifyFunction.Arn
+        CheckArn: !GetAtt CheckFunction.Arn
+        EscalateArn: !GetAtt EscalateFunction.Arn
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref NotifyFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref CheckFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref EscalateFunction
+      Definition:
+        Comment: Notify affected vendors, wait, check confirmations, escalate
+        StartAt: NotifyVendors
+        States:
+          NotifyVendors:
+            Type: Task
+            Resource: "${NotifyArn}"
+            Next: WaitForConfirmations
+          WaitForConfirmations:
+            Type: Wait
+            Seconds: 60
+            Next: CheckConfirmations
+          CheckConfirmations:
+            Type: Task
+            Resource: "${CheckArn}"
+            Next: AnyPending
+          AnyPending:
+            Type: Choice
+            Choices:
+              - Variable: $.pending_count
+                NumericGreaterThan: 0
+                Next: EscalateToPlanner
+            Default: AllConfirmed
+          EscalateToPlanner:
+            Type: Task
+            Resource: "${EscalateArn}"
+            End: true
+          AllConfirmed:
+            Type: Succeed
+
+  ApproveFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: approve.approve_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+          STATE_MACHINE_ARN: !Ref RippleMachine
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WeddingTable
+        - StepFunctionsExecutionPolicy:
+            StateMachineName: !GetAtt RippleMachine.Name
+      Events:
+        Approve:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /schedule/approve
+            Method: POST
+
+  VendorConfirmFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: vendor_confirm.confirm_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WeddingTable
+      Events:
+        ConfirmPage:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /v/{token}
+            Method: GET
+        ConfirmClick:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /v/{token}
             Method: POST
 
 Outputs:
