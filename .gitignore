@@ -5,3 +5,10 @@ __pycache__
 samconfig.toml
 .env
 dist
+node_modules
+.venv
+.aws-sam
+__pycache__
+samconfig.toml
+.env
+dist
