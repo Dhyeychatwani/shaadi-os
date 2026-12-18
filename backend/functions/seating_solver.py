@@ -3,7 +3,7 @@ from collections import Counter, defaultdict
 
 HARD = 1000      # broken rule
 W_SPLIT = 10     # group split across tables
-W_WARM = 6       # elder not at draft-free table
+W_WARM = 12       # elder not at draft-free table
 W_MOVE = 40      # moving an already seated guest (only used with `previous`)
 
 
