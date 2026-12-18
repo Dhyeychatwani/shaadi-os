@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Armchair, Activity, RotateCcw, Accessibility, Snowflake, Lock, Check, Info } from "lucide-react";
 
 const API = import.meta.env.VITE_API_URL;
 const DEMO = "Baraat 30 minutes late hai. Photographer ko extra 15 minutes chahiye, but DJ has to finish by 11 PM.";
@@ -18,49 +19,98 @@ async function call(path, method = "GET", body) {
   return j;
 }
 
-const CSS = `
-.wrap{max-width:1100px;margin:0 auto;padding:16px}
-h1{margin:0;font-size:26px;color:#8c1d2c} .sub{color:#7a6a63;margin:2px 0 12px}
-.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
-.tab,.btn{border:0;border-radius:8px;padding:9px 16px;font-size:15px;cursor:pointer}
-.tab{background:#eadfd5;color:#2b2220} .tab.on{background:#8c1d2c;color:#fff}
-.btn{background:#8c1d2c;color:#fff} .btn.alt{background:#fff;color:#8c1d2c;border:1px solid #8c1d2c}
-.btn:disabled{opacity:.5;cursor:wait}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
-.card{background:#fff;border-radius:12px;padding:12px;box-shadow:0 1px 3px #0002}
-.card h3{margin:0 0 6px;font-size:16px}
-.tag{display:inline-block;font-size:11px;border-radius:6px;padding:1px 6px;margin-left:4px;background:#eadfd5}
-.g{font-size:13px;padding:2px 0;border-bottom:1px dashed #eee}
-.err{background:#fde8e8;color:#8a1c1c;padding:8px 12px;border-radius:8px;margin:8px 0}
-.ok{background:#e6f4ea;color:#1e6b34;padding:8px 12px;border-radius:8px;margin:8px 0}
-.warn{background:#fff4d6;color:#7a5a00;padding:8px 12px;border-radius:8px;margin:8px 0}
-.row{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid #f0e8e0;font-size:14px}
-.row b{min-width:110px} .muted{color:#7a6a63;font-size:12px}
-textarea{width:100%;box-sizing:border-box;border-radius:8px;border:1px solid #cdbfb4;padding:10px;font-size:15px;min-height:70px}
-.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:10px}
-.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;color:#fff}
-.pill.pending{background:#d38b00}.pill.confirmed{background:#1e8a45}.pill.escalated{background:#b4232a}
-ul{margin:6px 0;padding-left:18px}
-`;
+function FloorPlan({ tables, byTable, selected, onSelect }) {
+  const cols = 5, cw = 190, rh = 210;
+  const rows = Math.ceil(tables.length / cols);
+  return (
+    <svg viewBox={`0 0 ${cols * cw} ${rows * rh + 30}`} className="plan" role="img" aria-label="Seating floor plan">
+      {tables.map((t, i) => {
+        const cx = (i % cols) * cw + cw / 2;
+        const cy = Math.floor(i / cols) * rh + 100;
+        const guests = byTable[t.id] || [];
+        const flags = [t.accessible && "ACCESSIBLE", t.draft_free && "DRAFT-FREE"].filter(Boolean).join(" · ");
+        return (
+          <g key={t.id} className="tbl" onClick={() => onSelect(t.id)}>
+            <circle cx={cx} cy={cy} r="44" className={"tbl-top" + (selected === t.id ? " sel" : "")} />
+            {Array.from({ length: t.capacity }).map((_, k) => {
+              const a = (k / t.capacity) * Math.PI * 2 - Math.PI / 2;
+              const g = guests[k];
+              const cls = !g ? "seat empty" : g.wheelchair ? "seat wc" : g.needs_warm ? "seat warm" : "seat";
+              return (
+                <circle key={k} cx={cx + Math.cos(a) * 62} cy={cy + Math.sin(a) * 62} r="9" className={cls}>
+                  <title>{g ? `${g.name} (${g.group})` : "Empty seat"}</title>
+                </circle>
+              );
+            })}
+            <text x={cx} y={cy - 2} className="tnum" textAnchor="middle">{t.name.replace("Table ", "")}</text>
+            <text x={cx} y={cy + 16} className="tcount" textAnchor="middle">{guests.length}/{t.capacity}</text>
+            {flags && <text x={cx} y={cy + 94} className="tflag" textAnchor="middle">{flags}</text>}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function Gantt({ events, vname }) {
+  const items = events.map((e) => ({ ...e, s: toMin(e.start), d: Number(e.duration_min) }));
+  if (!items.length) return null;
+  const lo = Math.floor(Math.min(...items.map((i) => i.s)) / 60) * 60;
+  const hi = Math.ceil(Math.max(...items.map((i) => i.s + i.d), ...items.filter((i) => i.deadline_end).map((i) => toMin(i.deadline_end))) / 60) * 60;
+  const span = hi - lo;
+  const pct = (m) => ((m - lo) / span) * 100;
+  const vendors = [...new Set(items.map((i) => i.vendor))];
+  const hours = [];
+  for (let m = lo; m <= hi; m += 60) hours.push(m);
+  return (
+    <div className="gantt">
+      <div className="g-head">
+        <div />
+        <div className="g-axis">{hours.map((h) => <span key={h} style={{ left: pct(h) + "%" }}>{fmt(h)}</span>)}</div>
+      </div>
+      {vendors.map((v, vi) => (
+        <div className="g-row" key={v}>
+          <div className="g-label">{vname[v] || v}</div>
+          <div className="g-track">
+            {hours.map((h) => <i key={h} className="g-grid" style={{ left: pct(h) + "%" }} />)}
+            {items.filter((i) => i.vendor === v).map((i) => (
+              <div key={i.id} className={"g-bar c" + (vi % 6)}
+                style={{ left: pct(i.s) + "%", width: (i.d / span) * 100 + "%" }}
+                title={`${i.name}  ${i.start}-${fmt(i.s + i.d)}`}>
+                {i.fixed_start && <Lock size={11} />}
+                <span>{i.name}</span>
+              </div>
+            ))}
+            {items.filter((i) => i.vendor === v && i.deadline_end).map((i) => (
+              <i key={"d" + i.id} className="g-deadline" style={{ left: pct(toMin(i.deadline_end)) + "%" }}
+                title={`${i.name} must end by ${i.deadline_end}`} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function App() {
-  const [tab, setTab] = useState("seating");
+  const [view, setView] = useState("seating");
   const [data, setData] = useState(null);
   const [seat, setSeat] = useState(null);
   const [text, setText] = useState(DEMO);
   const [ripple, setRipple] = useState(null);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
+  const [sel, setSel] = useState("t01");
 
   const load = useCallback(async () => {
     try { setData(await call("/wedding")); } catch (e) { setErr(String(e.message || e)); }
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    if (tab !== "ops") return;
+    if (view !== "ops") return;
     const t = setInterval(load, 5000);
     return () => clearInterval(t);
-  }, [tab, load]);
+  }, [view, load]);
 
   async function act(name, fn) {
     setBusy(name); setErr("");
@@ -76,7 +126,7 @@ export default function App() {
   });
   const reset = () => act("reset", async () => { await call("/seed", "POST"); setSeat(null); setRipple(null); await load(); });
 
-  if (!data) return <div className="wrap"><style>{CSS}</style>{err ? <div className="err">{err}</div> : "Loading..."}</div>;
+  if (!data) return <div className="loading">{err || "Setting up the mandap…"}</div>;
 
   const guests = data.guests || [];
   const gby = Object.fromEntries(guests.map((g) => [g.id, g]));
@@ -90,115 +140,180 @@ export default function App() {
   const runs = [...(data.runs || [])].sort((a, b) => b.created_at - a.created_at);
   const run = runs[0];
   const notes = run ? (data.notifications || []).filter((n) => n.run_id === run.run_id) : [];
+  const selTable = tables.find((t) => t.id === sel);
+  const selGuests = byTable[sel] || [];
 
   return (
-    <div className="wrap">
-      <style>{CSS}</style>
-      <h1>SHAADI OS</h1>
-      <div className="sub">Your wedding's brain, from seating plans to last-minute chaos. {guests.length} guests · {tables.length} tables · {events.length} events · {(data.vendors || []).length} vendors</div>
-      <div className="bar">
-        <button className={"tab" + (tab === "seating" ? " on" : "")} onClick={() => setTab("seating")}>Seating</button>
-        <button className={"tab" + (tab === "ops" ? " on" : "")} onClick={() => setTab("ops")}>Live ops</button>
-        <span style={{ flex: 1 }} />
-        <button className="btn alt" disabled={!!busy} onClick={reset}>Reset demo</button>
-      </div>
-      {err && <div className="err">{err}</div>}
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <h1>SHAADI OS</h1>
+          <p>Seating to last-minute chaos</p>
+        </div>
+        <nav className="nav">
+          <button className={view === "seating" ? "on" : ""} onClick={() => setView("seating")}><Armchair size={17} /> Seating</button>
+          <button className={view === "ops" ? "on" : ""} onClick={() => setView("ops")}><Activity size={17} /> Live ops</button>
+        </nav>
+        <div className="side-foot">
+          <button className="btn ghost" disabled={!!busy} onClick={reset}><RotateCcw size={15} /> Reset demo</button>
+        </div>
+      </aside>
 
-      {tab === "seating" && (
-        <>
-          <div className="bar">
-            <button className="btn" disabled={!!busy} onClick={solveSeating}>{busy === "seat" ? "Solving..." : "Generate seating"}</button>
-            {arr && <span className="muted">cost {arr.cost} (lower is better)</span>}
+      <main className="main">
+        <header className="page-h">
+          <div>
+            <h2>{view === "seating" ? "Seating plan" : "Live operations"}</h2>
+            <p>{view === "seating"
+              ? "Every guest placed, every rule checked. Where a wish cannot be met, we say why."
+              : "Tell us what changed, in your own words. We recompute the day and ask before anyone is called."}</p>
           </div>
-          {seat && seat.issues?.length > 0 && seat.issues.map((i, k) => <div key={k} className="err">Impossible: {i}</div>)}
-          {arr && arr.ok && <div className="ok">All hard rules satisfied: capacity, wheelchair access, no conflicting pairs.</div>}
-          {arr && arr.violations.map((v, k) => <div key={k} className="err">{v}</div>)}
-          <div className="grid">
-            {tables.map((t) => (
-              <div className="card" key={t.id}>
-                <h3>{t.name}
-                  {t.accessible && <span className="tag">♿ accessible</span>}
-                  {t.draft_free && <span className="tag">❄ draft-free</span>}
-                  <span className="tag">{(byTable[t.id] || []).length}/{t.capacity}</span>
-                </h3>
-                {(byTable[t.id] || []).map((g) => (
-                  <div className="g" key={g.id}>{g.name} <span className="muted">{g.group}{g.wheelchair ? " ♿" : ""}{g.needs_warm ? " ❄" : ""}</span></div>
-                ))}
-                {!arr && <div className="muted">Press Generate seating</div>}
+          <div className="stats">
+            <div><b>{guests.length}</b><span>Guests</span></div>
+            <div><b>{tables.length}</b><span>Tables</span></div>
+            <div><b>{events.length}</b><span>Events</span></div>
+            <div><b>{(data.vendors || []).length}</b><span>Vendors</span></div>
+          </div>
+        </header>
+
+        {err && <div className="alert bad"><Info size={16} />{err}</div>}
+
+        {view === "seating" && (
+          <>
+            <div className="toolbar">
+              <button className="btn" disabled={!!busy} onClick={solveSeating}>{busy === "seat" ? "Seating everyone…" : "Seat the guests"}</button>
+              {arr && <span className="muted">Penalty score <span className="mono">{arr.cost}</span> (lower is better)</span>}
+            </div>
+            {seat?.issues?.map((i, k) => <div key={k} className="alert bad"><Info size={16} />Impossible: {i}</div>)}
+            {arr?.ok && <div className="alert ok"><Check size={16} />All hard rules hold: capacity, wheelchair access, no conflicting pairs.</div>}
+            {arr?.violations.map((v, k) => <div key={k} className="alert bad"><Info size={16} />{v}</div>)}
+
+            <div className="split">
+              <section className="panel">
+                <div className="panel-h">
+                  <h3>Floor plan</h3>
+                  <div className="legend">
+                    <span><i style={{ background: "var(--ink-2)" }} />Guest</span>
+                    <span><i style={{ background: "var(--gold)" }} />Wheelchair</span>
+                    <span><i style={{ background: "var(--slate)" }} />Needs warm spot</span>
+                    <span><i style={{ border: "1.5px solid var(--line)" }} />Empty</span>
+                  </div>
+                </div>
+                <FloorPlan tables={tables} byTable={byTable} selected={sel} onSelect={setSel} />
+                {!arr && <p className="muted">Nobody is seated yet. Press “Seat the guests”.</p>}
+              </section>
+
+              <aside>
+                {selTable && (
+                  <section className="panel">
+                    <div className="panel-h">
+                      <h3>{selTable.name}</h3>
+                      <span className="chip">
+                        {selTable.accessible && <><Accessibility size={13} /> Accessible </>}
+                        {selTable.draft_free && <><Snowflake size={13} /> Draft-free </>}
+                        <span className="mono">{selGuests.length}/{selTable.capacity}</span>
+                      </span>
+                    </div>
+                    {selGuests.length === 0
+                      ? <p className="muted">No one seated here yet.</p>
+                      : <ul className="roster">
+                          {selGuests.map((g) => (
+                            <li key={g.id}>
+                              <span>{g.name} <span className="muted">· {g.group}</span></span>
+                              <span className="chip">
+                                {g.wheelchair && <Accessibility size={13} />}
+                                {g.needs_warm && <Snowflake size={13} />}
+                                <span className="mono">{g.age}</span>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>}
+                  </section>
+                )}
+                {arr?.notes.length > 0 && (
+                  <section className="panel">
+                    <div className="panel-h"><h3>Why some wishes were not met</h3></div>
+                    <ul className="notes">{arr.notes.map((n, k) => <li key={k}>{n}</li>)}</ul>
+                  </section>
+                )}
+              </aside>
+            </div>
+          </>
+        )}
+
+        {view === "ops" && (
+          <>
+            <section className="panel">
+              <div className="panel-h"><h3>What changed?</h3></div>
+              <textarea value={text} onChange={(e) => setText(e.target.value)}
+                placeholder="e.g. Baraat 30 minutes late hai, DJ 11 baje tak khatam karna hai" />
+              <div className="toolbar" style={{ marginTop: 12, marginBottom: 0 }}>
+                <button className="btn" disabled={!!busy} onClick={runRipple}>{busy === "ripple" ? "Working it out…" : "Plan the ripple"}</button>
+                <button className="btn ghost" onClick={() => setText(DEMO)}>Demo sentence</button>
+                <button className="btn ghost" onClick={() => setText(BIG)}>Big delay</button>
               </div>
-            ))}
-          </div>
-          {arr && arr.notes.length > 0 && (
-            <div className="card" style={{ marginTop: 12 }}>
-              <h3>Why some wishes could not be met</h3>
-              <ul>{arr.notes.map((n, k) => <li key={k} className="g">{n}</li>)}</ul>
-            </div>
-          )}
-        </>
-      )}
+              {ripple && (
+                <p className="muted" style={{ marginBottom: 0 }}>
+                  Read by <b>{ripple.parser}</b>{ripple.fallback_reason ? ` (fallback: ${ripple.fallback_reason})` : ""}:{" "}
+                  <span className="mono">{ripple.changes.map((c) => JSON.stringify(c)).join("  ")}</span>
+                </p>
+              )}
+              {ripple?.unmatched?.length > 0 && <div className="alert warn" style={{ marginTop: 12 }}><Info size={16} />Could not understand: {ripple.unmatched.join(" | ")}</div>}
+            </section>
 
-      {tab === "ops" && (
-        <>
-          <div className="card">
-            <h3>Tell Shaadi OS what changed</h3>
-            <textarea value={text} onChange={(e) => setText(e.target.value)} />
-            <div className="bar">
-              <button className="btn" disabled={!!busy} onClick={runRipple}>{busy === "ripple" ? "Thinking..." : "Plan the ripple"}</button>
-              <button className="btn alt" onClick={() => setText(DEMO)}>Demo sentence</button>
-              <button className="btn alt" onClick={() => setText(BIG)}>Big delay</button>
-            </div>
-            {ripple && (
+            {ripple?.plan && (
               <>
-                <div className="muted">Parsed by <b>{ripple.parser}</b>{ripple.fallback_reason ? ` (fallback: ${ripple.fallback_reason})` : ""}: {ripple.changes.map((c) => JSON.stringify(c)).join("  ")}</div>
-                {ripple.unmatched?.length > 0 && <div className="warn">Could not understand: {ripple.unmatched.join(" | ")}</div>}
+                {!ripple.plan.feasible && <div className="alert bad" style={{ marginTop: 20 }}><Info size={16} />No option satisfies every rule. Each one below shows what gives way.</div>}
+                <div className="opts">
+                  {ripple.plan.options.map((o, i) => (
+                    <section className="panel" key={o.key} style={{ marginTop: 0 }}>
+                      <div className="opt-k">Option {String.fromCharCode(65 + i)}</div>
+                      <h3 style={{ margin: "4px 0 12px" }}>{o.label}</h3>
+                      <div className={"alert " + (o.conflicts.length ? "warn" : "ok")}>
+                        {o.conflicts.length ? <Info size={16} /> : <Check size={16} />}{o.trade_off}
+                      </div>
+                      <ul className="diff">
+                        {o.changed.map((c) => (
+                          <li key={c.id}><span>{c.name}</span><span className="mono">{c.old_start}-{c.old_end} → <b>{c.start}-{c.end}</b></span></li>
+                        ))}
+                      </ul>
+                      <p className="muted">Only these vendors will hear from us: {o.affected_vendors.map((v) => vname[v] || v).join(", ") || "nobody"}</p>
+                      <button className="btn" disabled={!!busy} onClick={() => approve(o)}>{busy === "approve" ? "Sending…" : "Approve and notify"}</button>
+                    </section>
+                  ))}
+                </div>
               </>
             )}
-          </div>
+            {ripple && !ripple.plan && <div className="alert warn" style={{ marginTop: 20 }}><Info size={16} />No schedule change found in that message.</div>}
 
-          {ripple?.plan && (
-            <>
-              {!ripple.plan.feasible && <div className="err">No option satisfies every rule. Each option below shows what breaks.</div>}
-              <div className="opts">
-                {ripple.plan.options.map((o) => (
-                  <div className="card" key={o.key}>
-                    <h3>{o.label}</h3>
-                    <div className={o.conflicts.length ? "warn" : "ok"}>{o.trade_off}</div>
-                    <ul>{o.changed.map((c) => <li key={c.id} className="g">{c.name}: {c.old_start}-{c.old_end} → <b>{c.start}-{c.end}</b></li>)}</ul>
-                    <div className="muted">Will notify only: {o.affected_vendors.map((v) => vname[v] || v).join(", ") || "nobody"}</div>
-                    <div className="bar"><button className="btn" disabled={!!busy} onClick={() => approve(o)}>{busy === "approve" ? "Approving..." : "Approve this option"}</button></div>
+            {run && (
+              <section className="panel" style={{ marginTop: 20 }}>
+                <div className="panel-h">
+                  <h3>Vendor confirmations</h3>
+                  <span className={"status " + (run.status === "all_confirmed" ? "confirmed" : run.status === "escalated" ? "escalated" : "waiting")}>{run.status.replaceAll("_", " ")}</span>
+                </div>
+                <p className="muted" style={{ marginTop: 0 }}>{run.trade_off}</p>
+                {notes.map((n) => (
+                  <div className="vrow" key={n.sk}>
+                    <b>{n.vendor_name}</b>
+                    <span className={"status " + (n.status === "confirmed" ? "confirmed" : n.escalated ? "escalated" : "waiting")}>
+                      {n.status === "confirmed" ? "confirmed" : n.escalated ? "escalated" : "waiting"}
+                    </span>
+                    <span className="muted mono">{n.confirmed_at ? "confirmed " + n.confirmed_at : n.notified_at ? "emailed " + n.notified_at : ""}</span>
                   </div>
                 ))}
-              </div>
-            </>
-          )}
-          {ripple && !ripple.plan && <div className="warn">No schedule change found in that message.</div>}
+              </section>
+            )}
 
-          {run && (
-            <div className="card" style={{ marginTop: 12 }}>
-              <h3>Vendor confirmations <span className="pill pending" style={{ background: run.status === "all_confirmed" ? "#1e8a45" : run.status === "escalated" ? "#b4232a" : "#d38b00" }}>{run.status}</span></h3>
-              <div className="muted">{run.trade_off}</div>
-              {notes.map((n) => (
-                <div className="row" key={n.sk}>
-                  <b>{n.vendor_name}</b>
-                  <span className={"pill " + (n.status === "confirmed" ? "confirmed" : n.escalated ? "escalated" : "pending")}>{n.status === "confirmed" ? "confirmed" : n.escalated ? "escalated" : "waiting"}</span>
-                  <span className="muted">{n.confirmed_at ? "confirmed " + n.confirmed_at : n.notified_at ? "emailed " + n.notified_at : ""}</span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="card" style={{ marginTop: 12 }}>
-            <h3>Live run sheet</h3>
-            {events.map((e) => (
-              <div className="row" key={e.id}>
-                <b>{e.start}-{fmt(toMin(e.start) + Number(e.duration_min))}</b>
-                <span>{e.name}</span>
-                <span className="muted">{vname[e.vendor] || ""}{e.fixed_start ? " · fixed muhurat" : ""}{e.deadline_end ? ` · ends by ${e.deadline_end}` : ""}</span>
+            <section className="panel" style={{ marginTop: 20 }}>
+              <div className="panel-h">
+                <h3>Run sheet</h3>
+                <span className="muted"><Lock size={12} /> fixed muhurat · dashed red line = hard deadline</span>
               </div>
-            ))}
-          </div>
-        </>
-      )}
+              <Gantt events={events} vname={vname} />
+            </section>
+          </>
+        )}
+      </main>
     </div>
   );
 }
