@@ -88,6 +88,25 @@ Resources:
             Path: /seating/solve
             Method: POST
 
+  SchedulePreviewFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: schedule.preview_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref WeddingTable
+      Events:
+        Preview:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /schedule/preview
+            Method: POST
+
 Outputs:
   ApiUrl:
     Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com"

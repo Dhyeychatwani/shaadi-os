@@ -50,22 +50,22 @@ def build_tables():
 
 
 def build_events():
-    def ev(id, name, start, dur, vendor, deps, fixed_start=False, flex=0, deadline_end=None):
+    def ev(id, name, start, dur, vendor, deps, fixed_start=False, flex=0, deadline_end=None, anchor=None):
         return {"sk": f"EVENT#{id}", "id": id, "name": name, "start": start,
                 "duration_min": dur, "vendor": vendor, "depends_on": deps,
                 "fixed_start": fixed_start, "min_flexible_shrink": flex,
-                "deadline_end": deadline_end}
+                "deadline_end": deadline_end, "anchor": anchor}
     return [
         ev("decor", "Venue and decor ready", "14:00", 120, "decorator", []),
         ev("sound", "Sound check", "16:30", 30, "dj", ["decor"]),
         ev("baraat", "Baraat arrival", "18:00", 60, "band", []),
-        ev("photo_baraat", "Baraat photography", "18:00", 60, "photographer", []),
+        ev("photo_baraat", "Baraat photography", "18:00", 60, "photographer", [], anchor="baraat"),
         ev("milni", "Milni and welcome", "19:00", 30, "venue_mgr", ["baraat"]),
         ev("jaimala", "Jaimala", "19:30", 30, "photographer", ["milni"]),
         ev("dinner", "Dinner service", "19:30", 90, "caterer", ["milni"], flex=20),
         ev("dj_set", "DJ and dance floor", "20:00", 150, "dj", ["sound", "milni"], flex=60, deadline_end="23:00"),
         ev("pheras", "Pheras (muhurat)", "21:30", 90, "pandit", ["jaimala"], fixed_start=True),
-        ev("photo_pheras", "Ceremony photography", "21:30", 90, "photographer", ["pheras"]),
+        ev("photo_pheras", "Ceremony photography", "21:30", 90, "photographer", [], anchor="pheras"),
         ev("vidaai", "Vidaai", "23:00", 30, "venue_mgr", ["pheras"]),
         ev("cleanup", "Cleanup and handover", "23:30", 60, "decorator", ["vidaai"], deadline_end="00:30"),
     ]

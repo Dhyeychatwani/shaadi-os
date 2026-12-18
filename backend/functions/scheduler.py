@@ -1,0 +1,119 @@
+import heapq
+
+
+def to_min(t):
+    h, m = (int(x) for x in t.split(":"))
+    v = h * 60 + m
+    return v + 1440 if v < 360 else v  # 00:30 means after midnight
+
+
+def fmt(m):
+    m %= 1440
+    return f"{m // 60:02d}:{m % 60:02d}"
+
+
+def _norm(events):
+    out = {}
+    for e in events:
+        out[e["id"]] = {
+            "id": e["id"], "name": e["name"], "vendor": e.get("vendor"),
+            "s": to_min(e["start"]), "d": int(e["duration_min"]),
+            "deps": list(e.get("depends_on") or []),
+            "anchor": e.get("anchor"),
+            "fixed": bool(e.get("fixed_start")),
+            "flex": int(e.get("min_flexible_shrink") or 0),
+            "dl": to_min(e["deadline_end"]) if e.get("deadline_end") else None,
+        }
+    for e in out.values():
+        e["deps"] = [p for p in e["deps"] if p in out]
+        if e["anchor"] not in out:
+            e["anchor"] = None
+    return out
+
+
+def _order(ev):
+    need = {i: set(e["deps"]) | ({e["anchor"]} if e["anchor"] else set())
+            for i, e in ev.items()}
+    done, queued, out = set(), set(), []
+    heap = []
+    for i in ev:
+        if not need[i]:
+            heapq.heappush(heap, (ev[i]["s"], i))
+            queued.add(i)
+    while heap:
+        _, i = heapq.heappop(heap)
+        out.append(i)
+        done.add(i)
+        for j in ev:
+            if j not in queued and need[j] <= done:
+                heapq.heappush(heap, (ev[j]["s"], j))
+                queued.add(j)
+    if len(out) != len(ev):
+        raise ValueError("circular dependency in events")
+    return out
+
+
+def run(events, changes=(), shrink=False):
+    ev = _norm(events)
+    for c in changes:
+        e = ev.get(c.get("event"))
+        if e:
+            e["s"] += int(c.get("delay_min") or 0)
+            e["d"] += int(c.get("extra_min") or 0)
+    start, end, free = {}, {}, {}
+    rows, conflicts = [], []
+    for i in _order(ev):
+        e = ev[i]
+        s = e["s"]
+        for p in e["deps"]:
+            s = max(s, end[p])
+        if e["anchor"]:
+            s = max(s, start[e["anchor"]])
+        if e["vendor"]:
+            s = max(s, free.get(e["vendor"], 0))
+        d, cut = e["d"], 0
+        if shrink and e["dl"] is not None and e["flex"] > 0 and s + d > e["dl"]:
+            cut = min(e["flex"], s + d - e["dl"])
+            d -= cut
+        if e["fixed"] and s > e["s"]:
+            conflicts.append(f"{e['name']} is fixed at {fmt(e['s'])} but can only "
+                             f"start at {fmt(s)} ({s - e['s']} min late)")
+        if e["dl"] is not None and s + d > e["dl"]:
+            conflicts.append(f"{e['name']} would end at {fmt(s + d)}, "
+                             f"{s + d - e['dl']} min past its {fmt(e['dl'])} limit")
+        start[i], end[i] = s, s + d
+        if e["vendor"]:
+            free[e["vendor"]] = s + d
+        rows.append({"id": i, "name": e["name"], "vendor": e["vendor"],
+                     "start": fmt(s), "end": fmt(s + d),
+                     "start_min": s, "end_min": s + d, "shrunk_by": cut})
+    return {"rows": rows, "conflicts": conflicts}
+
+
+def plan(events, changes):
+    base = {r["id"]: r for r in run(events)["rows"]}
+    variants = [("hold_durations", "Keep every duration, accept the knock-on", False),
+                ("hold_deadlines", "Hold the deadlines by trimming flexible events", True)]
+    options, seen = [], set()
+    for key, label, shrink in variants:
+        res = run(events, changes, shrink)
+        sig = tuple((r["id"], r["start_min"], r["end_min"]) for r in res["rows"])
+        if sig in seen:
+            continue
+        seen.add(sig)
+        changed = []
+        for r in res["rows"]:
+            b = base[r["id"]]
+            if (r["start_min"], r["end_min"]) != (b["start_min"], b["end_min"]):
+                changed.append({**r, "old_start": b["start"], "old_end": b["end"]})
+        shrunk = [f"{r['name']} shortened by {r['shrunk_by']} min"
+                  for r in res["rows"] if r["shrunk_by"]]
+        trade = "; ".join(shrunk + res["conflicts"]) or "No rule broken"
+        options.append({"key": key, "label": label, "trade_off": trade,
+                        "schedule": res["rows"], "changed": changed,
+                        "affected_vendors": sorted({r["vendor"] for r in changed if r["vendor"]}),
+                        "conflicts": res["conflicts"]})
+    if len(options) == 1:
+        options[0]["label"] = "Ripple the changes through"
+    return {"options": options,
+            "feasible": any(not o["conflicts"] for o in options)}
