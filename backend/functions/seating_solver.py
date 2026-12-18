@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 HARD = 1000      # broken rule
 W_SPLIT = 10     # group split across tables
 W_WARM = 6       # elder not at draft-free table
+W_MOVE = 40      # moving an already seated guest (only used with `previous`)
 
 
 def _members(ref, guests):
@@ -41,7 +42,7 @@ def diagnose(guests, tables):
     return issues
 
 
-def _cost(assign, gby, tby, pairs, groups):
+def _cost(assign, gby, tby, pairs, groups, prev=None):
     cost = 0
     load = Counter(assign.values())
     for gid, tid in assign.items():
@@ -59,10 +60,12 @@ def _cost(assign, gby, tby, pairs, groups):
             cost += HARD
     for ids in groups.values():
         cost += W_SPLIT * (len({assign[i] for i in ids}) - 1)
+    if prev:
+        cost += W_MOVE * sum(1 for gid, tid in prev.items() if assign[gid] != tid)
     return cost
 
 
-def solve(guests, tables, constraints, iterations=20000, seed=7):
+def solve(guests, tables, constraints, iterations=20000, seed=7, previous=None):
     issues = diagnose(guests, tables)
     if issues:
         return {"ok": False, "issues": issues, "assignment": {}, "tables": {},
@@ -70,6 +73,9 @@ def solve(guests, tables, constraints, iterations=20000, seed=7):
 
     gby = {g["id"]: g for g in guests}
     tby = {t["id"]: t for t in tables}
+    prev = None
+    if previous:
+        prev = {g: t for g, t in previous.items() if g in gby and t in tby} or None
     pairs = conflict_pairs(guests, constraints)
     enemies = defaultdict(set)
     for a, b in pairs:
@@ -84,10 +90,18 @@ def solve(guests, tables, constraints, iterations=20000, seed=7):
     seated = defaultdict(set)
     group_tables = defaultdict(set)
     assign = {}
+    if prev:
+        for gid, tid in prev.items():
+            assign[gid] = tid
+            remaining[tid] -= 1
+            seated[tid].add(gid)
+            group_tables[gby[gid]["group"]].add(tid)
     order = sorted(groups.items(),
                    key=lambda kv: (not any(gby[i].get("wheelchair") for i in kv[1]), -len(kv[1])))
     for grp, ids in order:
         for gid in sorted(ids, key=lambda i: not gby[i].get("wheelchair")):
+            if gid in assign:
+                continue
             g = gby[gid]
             best, best_key = None, None
             for t in tables:
@@ -116,7 +130,7 @@ def solve(guests, tables, constraints, iterations=20000, seed=7):
     ids, tids = list(assign), list(tby)
     cap = {t: int(tby[t]["capacity"]) for t in tids}
     load = Counter(assign.values())
-    cur = _cost(assign, gby, tby, pairs, groups)
+    cur = _cost(assign, gby, tby, pairs, groups, prev)
     for _ in range(iterations):
         a = rng.choice(ids)
         ta = assign[a]
@@ -125,7 +139,7 @@ def solve(guests, tables, constraints, iterations=20000, seed=7):
             if tb == ta or load[tb] >= cap[tb]:
                 continue
             assign[a] = tb
-            new = _cost(assign, gby, tby, pairs, groups)
+            new = _cost(assign, gby, tby, pairs, groups, prev)
             if new <= cur:
                 cur = new
                 load[ta] -= 1
@@ -138,13 +152,20 @@ def solve(guests, tables, constraints, iterations=20000, seed=7):
             if tb == ta:
                 continue
             assign[a], assign[b] = tb, ta
-            new = _cost(assign, gby, tby, pairs, groups)
+            new = _cost(assign, gby, tby, pairs, groups, prev)
             if new <= cur:
                 cur = new
             else:
                 assign[a], assign[b] = ta, tb
 
-    return _report(assign, gby, tby, pairs, groups, cur)
+    result = _report(assign, gby, tby, pairs, groups, cur)
+    if prev:
+        moved = [{"id": gid, "name": gby[gid]["name"], "from": tid, "to": assign[gid]}
+                 for gid, tid in prev.items() if assign[gid] != tid]
+        result["moved"] = moved
+        result["new_guests"] = [gid for gid in assign if gid not in prev]
+        result["cost"] = cur - W_MOVE * len(moved)
+    return result
 
 
 def _report(assign, gby, tby, pairs, groups, cost):

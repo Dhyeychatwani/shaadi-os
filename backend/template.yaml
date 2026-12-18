@@ -96,7 +96,24 @@ Resources:
             ApiId: !Ref Api
             Path: /seating/solve
             Method: POST
-
+  RsvpFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: rsvp.rsvp_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WeddingTable
+      Events:
+        Rsvp:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /seating/rsvp
+            Method: POST
   SchedulePreviewFunction:
     Type: AWS::Serverless::Function
     Properties:

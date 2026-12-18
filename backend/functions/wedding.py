@@ -26,11 +26,21 @@ def _resp(code, body):
             "body": json.dumps(body, default=_num)}
 
 
+def _all_items():
+    kw = {"KeyConditionExpression": Key("pk").eq(WEDDING_PK)}
+    items = []
+    while True:
+        res = table.query(**kw)
+        items += res["Items"]
+        if "LastEvaluatedKey" not in res:
+            return items
+        kw["ExclusiveStartKey"] = res["LastEvaluatedKey"]
+
+
 def seed_handler(event, context):
-    old = table.query(KeyConditionExpression=Key("pk").eq(WEDDING_PK))["Items"]
-    stale = [i for i in old if i["sk"].split("#")[0] in ("RUN", "NOTIFY", "ARRANGEMENT")]
+    old = _all_items()
     with table.batch_writer() as b:
-        for i in stale:
+        for i in old:
             b.delete_item(Key={"pk": i["pk"], "sk": i["sk"]})
     items = build_wedding()
     with table.batch_writer() as batch:
