@@ -45,6 +45,8 @@ rule that could not be met is explained in plain words.
 - A Step Functions workflow waits, checks confirmations, and escalates to the planner with only the vendors who have not confirmed.
 
 ## Architecture
+
+![Architecture](docs/architecture.svg)
 React (Vite) on AWS Amplify Hosting
         |
         v
