@@ -23,6 +23,9 @@ class FakeTable:
     def put_item(self, **kw):
         self.puts.append(kw["Item"])
 
+    def query(self, **kw):
+        return {"Items": [{"id": "v2", "backup": "Lens Pro"}]}
+
 
 class FakeSns:
     def __init__(self):
@@ -59,4 +62,5 @@ def test_escalation_mail_lists_only_pending_vendors(monkeypatch):
     m = t.puts[0]
     assert m["sk"] == "MAIL#r1#escalation"
     assert "Photog" in m["body"] and "DJ Raj" not in m["body"]
+    assert "backup: Lens Pro" in m["body"]
     assert "link" not in m

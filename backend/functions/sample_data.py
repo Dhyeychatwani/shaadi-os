@@ -75,7 +75,11 @@ def build_vendors():
     names = {"decorator": "Royal Decor", "dj": "DJ Beats", "band": "Dhol Wale Band",
              "photographer": "Frames Studio", "venue_mgr": "Venue Manager",
              "caterer": "Spice Caterers", "pandit": "Pandit Ji"}
-    return [{"sk": f"VENDOR#{k}", "id": k, "name": v, "email": ""} for k, v in names.items()]
+    backup = {"decorator": "Floral Fables", "dj": "Beatbox Events", "band": "Dhol Brothers",
+              "photographer": "Lens and Light", "venue_mgr": "Assistant Manager",
+              "caterer": "Annapurna Catering", "pandit": "Pandit Sharma"}
+    return [{"sk": f"VENDOR#{k}", "id": k, "name": v, "email": "", "backup": backup[k]}
+            for k, v in names.items()]
 
 
 def build_constraints():

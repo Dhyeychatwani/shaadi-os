@@ -62,7 +62,10 @@ def escalate_handler(event, context):
     pend = [n for n in _notifications(run_id) if n["status"] == "pending"]
     if not pend:
         return {"run_id": run_id, "escalated": []}
-    names = ", ".join(n["vendor_name"] for n in pend)
+    bk = {v["id"]: v.get("backup") for v in table.query(
+        KeyConditionExpression=Key("pk").eq(PK) & Key("sk").begins_with("VENDOR#"))["Items"]}
+    names = ", ".join(n["vendor_name"] + (f" (backup: {bk[n['vendor']]})" if bk.get(n["vendor"]) else "")
+                      for n in pend)
     subject = f"ESCALATION ({run_id}): vendors have not confirmed"
     body = (f"Run {run_id}: no confirmation yet from: {names}.\n"
             f"Call them directly before the changed timings start.\n\n- Shaadi OS")
