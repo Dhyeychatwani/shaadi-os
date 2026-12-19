@@ -196,3 +196,30 @@ def _report(assign, gby, tby, pairs, groups, cost):
             notes.append(f"{g['name']} needs a warm spot but is at {tby[assign[gid]]['name']}: {why}.")
     return {"ok": not violations, "issues": [], "cost": cost, "assignment": assign,
             "tables": dict(by_table), "violations": violations, "notes": notes}
+
+def validate_assignment(assignment, guests, tables, constraints):
+    """Check a hand-edited arrangement without changing it."""
+    gby = {g["id"]: g for g in guests}
+    tby = {t["id"]: t for t in tables}
+    violations, assign = [], {}
+    for gid, tid in (assignment or {}).items():
+        if gid not in gby:
+            continue
+        if tid in tby:
+            assign[gid] = tid
+        else:
+            violations.append(f"{gby[gid]['name']} is assigned to an unknown table")
+    for gid, g in gby.items():
+        if gid not in assign and gid not in (assignment or {}):
+            violations.append(f"{g['name']} is not seated")
+    sub = {gid: gby[gid] for gid in assign}
+    pairs = {k: v for k, v in conflict_pairs(guests, constraints).items()
+             if k[0] in assign and k[1] in assign}
+    groups = defaultdict(list)
+    for gid, g in sub.items():
+        groups[g["group"]].append(gid)
+    cost = _cost(assign, sub, tby, pairs, groups)
+    rep = _report(assign, sub, tby, pairs, groups, cost)
+    rep["violations"] = violations + rep["violations"]
+    rep["ok"] = not rep["violations"]
+    return rep

@@ -108,6 +108,7 @@ export default function App() {
   const [rsvpParsed, setRsvpParsed] = useState(null);
   const [wi, setWi] = useState(null);
   const [wiEvent, setWiEvent] = useState("baraat");
+  const [edit, setEdit] = useState(null);
 
   const load = useCallback(async () => {
     try { setData(await call("/wedding")); } catch (e) { setErr(String(e.message || e)); }
@@ -121,6 +122,7 @@ export default function App() {
 
   async function act(name, fn) {
     setBusy(name); setErr("");
+    if (["seat", "flow", "large", "reset", "rsvp"].includes(name)) setEdit(null);
     try { await fn(); } catch (e) { setErr(String(e.message || e)); }
     setBusy("");
   }
@@ -140,6 +142,15 @@ export default function App() {
 
   const reset = () => act("reset", async () => { await call("/seed", "POST"); setSeat(null); setRipple(null); setRsvpRes(null); setFlow(null); await load(); });
 
+  const moveGuest = (gid, tid) => act("move", async () => {
+    const next = { ...(edit?.assignment || arr.assignment), [gid]: tid };
+    const res = await call("/seating/validate", "POST", { assignment: next });
+    setEdit({ assignment: next, res });
+  });
+  const saveEdit = () => act("save", async () => {
+    await call("/seating/validate", "POST", { assignment: edit.assignment, save: true });
+    setEdit(null); setSeat(null); await load();
+  });
   const runFlow = () => act("flow", async () => {
     setFlow({ status: "RUNNING", steps: [] });
     const { execution_id } = await call("/seating/solve-flow", "POST");
@@ -176,7 +187,8 @@ export default function App() {
   const gby = Object.fromEntries(guests.map((g) => [g.id, g]));
   const vname = Object.fromEntries((data.vendors || []).map((v) => [v.id, v.name]));
   const saved = (data.arrangements || [])[0];
-  const arr = seat || (saved ? { ok: !(saved.violations || []).length, assignment: saved.assignment, notes: saved.notes || [], violations: saved.violations || [], cost: saved.cost } : null);
+  const arr0 = seat || (saved ? { ok: !(saved.violations || []).length, assignment: saved.assignment, notes: saved.notes || [], violations: saved.violations || [], cost: saved.cost } : null);
+  const arr = edit ? { ...arr0, ok: edit.res.ok, assignment: edit.assignment, notes: edit.res.notes, violations: edit.res.violations, cost: edit.res.cost } : arr0;
   const byTable = {};
   if (arr?.assignment) for (const [gid, tid] of Object.entries(arr.assignment)) (byTable[tid] ||= []).push(gby[gid]);
   const tables = [...(data.tables || [])].sort((a, b) => a.id.localeCompare(b.id));
@@ -359,6 +371,28 @@ export default function App() {
                             </li>
                           ))}
                         </ul>}
+                  </section>
+                )}
+                {arr?.assignment && selGuests.length > 0 && (
+                  <section className="panel">
+                    <div className="panel-h">
+                      <h3>Edit seating</h3>
+                      <span className="muted">Move a guest and every rule is re-checked</span>
+                    </div>
+                    {selGuests.map((g) => (
+                      <div className="vrow" key={g.id} style={{ gridTemplateColumns: "1fr auto" }}>
+                        <span>{g.name}</span>
+                        <select style={inp} value={sel} disabled={!!busy} onChange={(e) => moveGuest(g.id, e.target.value)}>
+                          {tables.map((t) => <option key={t.id} value={t.id}>{t.name} ({(byTable[t.id] || []).length}/{t.capacity})</option>)}
+                        </select>
+                      </div>
+                    ))}
+                    {edit && (
+                      <div className="toolbar" style={{ marginTop: 12, marginBottom: 0 }}>
+                        <button className="btn" disabled={!!busy || !edit.res.ok} onClick={saveEdit}>Save this arrangement</button>
+                        <button className="btn ghost" onClick={() => setEdit(null)}>Discard changes</button>
+                      </div>
+                    )}
                   </section>
                 )}
                 {arr?.notes.length > 0 && (

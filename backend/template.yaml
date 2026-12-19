@@ -496,6 +496,25 @@ Resources:
             Path: /seating/solve-flow/{id}
             Method: GET
 
+  SeatingValidateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: seating_edit.validate_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WeddingTable
+      Events:
+        Validate:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /seating/validate
+            Method: POST
+
 Outputs:
   ApiUrl:
     Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com"
