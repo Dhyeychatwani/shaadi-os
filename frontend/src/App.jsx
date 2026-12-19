@@ -20,7 +20,7 @@ async function call(path, method = "GET", body) {
 }
 
 function FloorPlan({ tables, byTable, selected, onSelect }) {
-  const cols = 5, cw = 190, rh = 210;
+  const cols = tables.length > 12 ? 8 : 5, cw = 190, rh = 210;
   const rows = Math.ceil(tables.length / cols);
   return (
     <svg viewBox={`0 0 ${cols * cw} ${rows * rh + 30}`} className="plan" role="img" aria-label="Seating floor plan">
@@ -129,6 +129,12 @@ export default function App() {
     await call("/schedule/approve", "POST", { option_key: o.key, changes: ripple.changes });
     setRipple(null); await load();
   });
+  const loadLarge = () => act("large", async () => {
+    await call("/seed/large", "POST");
+    setSeat(null); setRipple(null); setRsvpRes(null); setFlow(null); setSel("t01");
+    await load();
+  });
+
   const reset = () => act("reset", async () => { await call("/seed", "POST"); setSeat(null); setRipple(null); setRsvpRes(null); setFlow(null); await load(); });
 
   const runFlow = () => act("flow", async () => {
@@ -216,6 +222,7 @@ export default function App() {
         </nav>
         <div className="side-foot">
           <button className="btn ghost" disabled={!!busy} onClick={reset}><RotateCcw size={15} /> Reset demo</button>
+          <button className="btn ghost" disabled={!!busy} onClick={loadLarge}>{busy === "large" ? "Loading 400 guests..." : "Load 400 guests"}</button>
         </div>
       </aside>
 

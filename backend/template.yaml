@@ -127,6 +127,46 @@ Resources:
             Path: /seating/rsvp/parse
             Method: POST
 
+  LargeSeedFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: large_seed.large_handler
+      Timeout: 60
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WeddingTable
+      Events:
+        SeedLarge:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /seed/large
+            Method: POST
+
+  LargeSeedFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: large_seed.large_handler
+      Timeout: 60
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WeddingTable
+      Events:
+        SeedLarge:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /seed/large
+            Method: POST
+
   SchedulePreviewFunction:
     Type: AWS::Serverless::Function
     Properties:
