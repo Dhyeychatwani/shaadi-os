@@ -414,6 +414,18 @@ export default function App() {
         )}
 
         {view === "ops" && (
+          <section className="panel" style={{ marginBottom: 20 }}>
+            <div className="stats">
+              <div><b>{notes.length ? notes.filter((n) => n.status === "confirmed").length + "/" + notes.length : "-"}</b><span>Vendors confirmed</span></div>
+              <div><b>{risks ? risks.high : "-"}</b><span>High risks</span></div>
+              <div><b>{risks ? risks.medium : "-"}</b><span>Medium risks</span></div>
+              <div><b>{run ? run.status.replaceAll("_", " ") : "no change yet"}</b><span>Last run</span></div>
+              <div><b>{arr ? arr.cost : "-"}</b><span>Seating penalty</span></div>
+            </div>
+          </section>
+        )}
+
+        {view === "ops" && (
           <>
             <section className="panel">
               <div className="panel-h"><h3>What changed?</h3></div>
