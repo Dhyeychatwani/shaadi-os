@@ -15,6 +15,14 @@ def _now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _save_mail(run_id, key, to, subject, body, link=None):
+    item = {"pk": PK, "sk": f"MAIL#{run_id}#{key}", "run_id": run_id, "to": to,
+            "subject": subject, "body": body, "created_at": _now()}
+    if link:
+        item["link"] = link
+    table.put_item(Item=item)
+
+
 def _notifications(run_id):
     return table.query(KeyConditionExpression=Key("pk").eq(PK)
                        & Key("sk").begins_with(f"NOTIFY#{run_id}#"))["Items"]
@@ -32,10 +40,10 @@ def notify_handler(event, context):
     run = table.get_item(Key={"pk": PK, "sk": f"RUN#{run_id}"})["Item"]
     for n in _notifications(run_id):
         link = f"{os.environ['API_URL']}/v/{n['token']}"
-        sns.publish(
-            TopicArn=os.environ["TOPIC_ARN"],
-            Subject=f"[{n['vendor_name']}] Wedding schedule changed - please confirm"[:99],
-            Message=vendor_message(n["vendor_name"], run["changed"], n["vendor"], link))
+        subject = f"[{n['vendor_name']}] Wedding schedule changed - please confirm"[:99]
+        body = vendor_message(n["vendor_name"], run["changed"], n["vendor"], link)
+        sns.publish(TopicArn=os.environ["TOPIC_ARN"], Subject=subject, Message=body)
+        _save_mail(run_id, n["vendor"], n["vendor_name"], subject, body, link)
         table.update_item(Key={"pk": PK, "sk": n["sk"]},
                           UpdateExpression="SET notified_at = :t",
                           ExpressionAttributeValues={":t": _now()})
@@ -55,10 +63,11 @@ def escalate_handler(event, context):
     if not pend:
         return {"run_id": run_id, "escalated": []}
     names = ", ".join(n["vendor_name"] for n in pend)
-    sns.publish(TopicArn=os.environ["TOPIC_ARN"],
-                Subject=f"ESCALATION ({run_id}): vendors have not confirmed",
-                Message=f"Run {run_id}: no confirmation yet from: {names}.\n"
-                        f"Call them directly before the changed timings start.\n\n- Shaadi OS")
+    subject = f"ESCALATION ({run_id}): vendors have not confirmed"
+    body = (f"Run {run_id}: no confirmation yet from: {names}.\n"
+            f"Call them directly before the changed timings start.\n\n- Shaadi OS")
+    sns.publish(TopicArn=os.environ["TOPIC_ARN"], Subject=subject, Message=body)
+    _save_mail(run_id, "escalation", "Planner", subject, body)
     for n in pend:
         table.update_item(Key={"pk": PK, "sk": n["sk"]},
                           UpdateExpression="SET escalated = :t",

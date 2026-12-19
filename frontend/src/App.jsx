@@ -175,6 +175,8 @@ export default function App() {
   const runs = [...(data.runs || [])].sort((a, b) => b.created_at - a.created_at);
   const run = runs[0];
   const notes = run ? (data.notifications || []).filter((n) => n.run_id === run.run_id) : [];
+  const mails = run ? (data.mails || []).filter((m) => m.run_id === run.run_id)
+    .sort((a, b) => (a.created_at || "").localeCompare(b.created_at || "") || a.sk.localeCompare(b.sk)) : [];
   const selTable = tables.find((t) => t.id === sel);
   const selGuests = byTable[sel] || [];
   const movedIds = new Set((rsvpRes?.moved || []).map((m) => m.id));
@@ -399,6 +401,22 @@ export default function App() {
                       {n.status === "confirmed" ? "confirmed" : n.escalated ? "escalated" : "waiting"}
                     </span>
                     <span className="muted mono">{n.confirmed_at ? "confirmed " + n.confirmed_at : n.notified_at ? "emailed " + n.notified_at : ""}</span>
+                  </div>
+                ))}
+              </section>
+            )}
+
+            {mails.length > 0 && (
+              <section className="panel" style={{ marginTop: 20 }}>
+                <div className="panel-h">
+                  <h3>Email outbox</h3>
+                  <span className="muted">What each vendor and the planner received</span>
+                </div>
+                {mails.map((m) => (
+                  <div className="vrow" key={m.sk} style={{ gridTemplateColumns: "1fr", gap: 6 }}>
+                    <div><b>{m.to}</b> <span className="muted mono">{m.subject}</span></div>
+                    <pre className="mono" style={{ whiteSpace: "pre-wrap", margin: 0, color: "var(--ink-2)" }}>{m.body}</pre>
+                    {m.link && <a className="btn ghost" style={{ width: "fit-content", textDecoration: "none" }} href={m.link} target="_blank" rel="noreferrer">Open vendor page</a>}
                   </div>
                 ))}
               </section>

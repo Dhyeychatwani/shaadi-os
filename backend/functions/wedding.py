@@ -11,7 +11,7 @@ table = boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"])
 WEDDING_PK = "WEDDING#demo"
 KINDS = {"GUEST": "guests", "TABLE": "tables", "EVENT": "events",
          "VENDOR": "vendors", "CONSTRAINT": "constraints","ARRANGEMENT": "arrangements",
-         "RUN": "runs", "NOTIFY": "notifications"}
+         "RUN": "runs", "NOTIFY": "notifications", "MAIL": "mails"}
 
 
 def _num(o):
