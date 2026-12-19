@@ -515,6 +515,25 @@ Resources:
             Path: /seating/validate
             Method: POST
 
+  RisksFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: risks.risks_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref WeddingTable
+      Events:
+        Risks:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /schedule/risks
+            Method: GET
+
 Outputs:
   ApiUrl:
     Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com"

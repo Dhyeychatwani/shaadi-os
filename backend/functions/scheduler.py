@@ -245,3 +245,44 @@ def breaking_points(events, event_id, max_min=240):
         "slack": [{"id": r["id"], "name": r["name"], "slack_min": r["slack_min"],
                    "critical": r["critical"]} for r in baseline["rows"]],
     }
+
+
+def risks(events, tight_min=15, vendor_names=None):
+    """Tight spots in the current plan, found before anything goes wrong:
+    events with little or no spare time (from the backward slack pass) and
+    vendors with almost no gap between two jobs."""
+    names = vendor_names or {}
+    base = run(events)
+    rows = base["rows"]
+    found = []
+    for r in rows:
+        s = r["slack_min"]
+        if s is None:
+            continue
+        if s <= 0:
+            found.append({"level": "high", "kind": "no_spare_time", "event": r["id"],
+                          "vendor": r["vendor"], "slack_min": s,
+                          "message": f"{r['name']} has no spare time: any delay breaks a later rule"})
+        elif s <= tight_min:
+            found.append({"level": "medium", "kind": "little_spare_time", "event": r["id"],
+                          "vendor": r["vendor"], "slack_min": s,
+                          "message": f"{r['name']} can slip only {s} min before a later rule breaks"})
+    by_vendor = defaultdict(list)
+    for r in rows:
+        if r["vendor"]:
+            by_vendor[r["vendor"]].append(r)
+    for v, lst in by_vendor.items():
+        lst.sort(key=lambda r: r["start_min"])
+        for a, b in zip(lst, lst[1:]):
+            gap = b["start_min"] - a["end_min"]
+            if gap < tight_min:
+                found.append({"level": "medium", "kind": "tight_handoff", "event": b["id"],
+                              "vendor": v, "gap_min": gap,
+                              "message": f"{names.get(v, v)} has only {gap} min between "
+                                         f"{a['name']} and {b['name']}"})
+    rank = {"high": 0, "medium": 1}
+    found.sort(key=lambda x: (rank[x["level"]], x["event"]))
+    return {"risks": found,
+            "high": sum(1 for x in found if x["level"] == "high"),
+            "medium": sum(1 for x in found if x["level"] == "medium"),
+            "baseline_ok": not base["conflicts"]}

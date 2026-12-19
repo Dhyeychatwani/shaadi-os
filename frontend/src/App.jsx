@@ -109,6 +109,7 @@ export default function App() {
   const [wi, setWi] = useState(null);
   const [wiEvent, setWiEvent] = useState("baraat");
   const [edit, setEdit] = useState(null);
+  const [risks, setRisks] = useState(null);
 
   const load = useCallback(async () => {
     try { setData(await call("/wedding")); } catch (e) { setErr(String(e.message || e)); }
@@ -119,6 +120,11 @@ export default function App() {
     const t = setInterval(load, 5000);
     return () => clearInterval(t);
   }, [view, load]);
+
+  useEffect(() => {
+    if (view !== "ops") return;
+    call("/schedule/risks").then(setRisks).catch(() => setRisks(null));
+  }, [view, data]);
 
   async function act(name, fn) {
     setBusy(name); setErr("");
@@ -387,6 +393,7 @@ export default function App() {
                         </select>
                       </div>
                     ))}
+                    {edit && !edit.res.ok && <div className="alert bad"><Info size={16} />{edit.res.violations.slice(0, 3).join(" | ")}</div>}
                     {edit && (
                       <div className="toolbar" style={{ marginTop: 12, marginBottom: 0 }}>
                         <button className="btn" disabled={!!busy || !edit.res.ok} onClick={saveEdit}>Save this arrangement</button>
@@ -450,6 +457,21 @@ export default function App() {
               </>
             )}
             {ripple && !ripple.plan && <div className="alert warn" style={{ marginTop: 20 }}><Info size={16} />No schedule change found in that message.</div>}
+
+            {risks && (
+              <section className="panel" style={{ marginTop: 20 }}>
+                <div className="panel-h">
+                  <h3>Risk radar</h3>
+                  <span className="muted">Tight spots found before anything goes wrong</span>
+                </div>
+                {risks.risks.length === 0
+                  ? <div className="alert ok"><Check size={16} />No tight spots in today's plan.</div>
+                  : risks.risks.slice(0, 8).map((r, k) => (
+                      <div key={k} className={"alert " + (r.level === "high" ? "bad" : "warn")}><Info size={16} />{r.message}</div>
+                    ))}
+                {risks.risks.length > 8 && <p className="muted">and {risks.risks.length - 8} more</p>}
+              </section>
+            )}
 
             {run && (
               <section className="panel" style={{ marginTop: 20 }}>
