@@ -6,3 +6,4 @@ samconfig.toml
 .env
 dist
 
+.vscode/
