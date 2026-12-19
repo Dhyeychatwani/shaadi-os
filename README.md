@@ -145,6 +145,13 @@ npm run dev
 Set `VITE_API_URL` in `frontend/.env` to your API URL. The app has a built-in fallback to the deployed API.
 For hosting, connect the repo to AWS Amplify with root directory `frontend`.
 
+## Also in the app
+
+- **Seating editor**: move any guest to another table and every hard rule is re-checked instantly (`POST /seating/validate`). A broken rule is shown in red and the arrangement cannot be saved until it is fixed.
+- **Risk radar**: `GET /schedule/risks` finds tight spots in today's plan before anything goes wrong: events with no or little spare time, and vendors with under 15 minutes between two jobs. It uses time only; there is no venue distance data.
+- **Vendor backups**: when a vendor has not confirmed, the escalation email and the dashboard name their backup vendor.
+- **Command-centre bar**: vendors confirmed, high and medium risks, last run status and seating penalty at a glance.
+
 ## Secrets
 
 No secrets are stored in this repository. `frontend/.env` and `backend/samconfig.toml` are gitignored.
@@ -152,6 +159,7 @@ AWS credentials come from the local AWS CLI profile and are never committed.
 
 ## AI tools used
 
+- **ChatGPT (OpenAI)** was used to brainstorm feature ideas.
 - **Claude (Anthropic)** was used as a technical mentor and pair-programmer: architecture discussion,
   code and test drafting, debugging, and documentation.
 - Product decisions, testing, deployment and verification were done by the author.
