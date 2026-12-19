@@ -8,7 +8,7 @@ Parameters:
     Description: Email that receives the vendor and escalation messages
   ApiBaseUrl:
     Type: String
-    Default: https://8hxtuiyrvg.execute-api.ap-southeast-2.amazonaws.com
+    Default: https://2ktd5j7zz0.execute-api.ap-southeast-2.amazonaws.com
     Description: Public base URL of the HTTP API, used in vendor confirm links
 
 Globals:
