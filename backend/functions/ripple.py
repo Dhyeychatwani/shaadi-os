@@ -5,6 +5,7 @@ import boto3
 from boto3.dynamodb.conditions import Key
 
 from intent_parser import parse
+from ripple_flow import schedule_version
 from scheduler import plan
 
 table = boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"])
@@ -31,6 +32,7 @@ def ripple_handler(event, context):
     events = [i for i in items if i["sk"].startswith("EVENT#")]
     parsed = parse(text, events, USE_BEDROCK, MODEL)
     out = {k: parsed[k] for k in ("parser", "fallback_reason", "changes", "unmatched")}
+    out["base_version"] = schedule_version(events)
     try:
         out["plan"] = plan(events, parsed["changes"]) if parsed["changes"] else None
     except ValueError as e:

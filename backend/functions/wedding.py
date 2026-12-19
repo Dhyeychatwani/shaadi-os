@@ -55,5 +55,7 @@ def get_wedding_handler(event, context):
     for it in res["Items"]:
         it.pop("pk", None)
         it.pop("token", None)
-        out[KINDS[it["sk"].split("#")[0]]].append(it)
+        kind = KINDS.get(it["sk"].split("#")[0])
+        if kind:  # internal items such as approval locks are not returned
+            out[kind].append(it)
     return _resp(200, out)

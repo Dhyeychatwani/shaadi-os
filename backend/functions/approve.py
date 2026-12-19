@@ -7,7 +7,9 @@ import boto3
 from boto3.dynamodb.conditions import Key
 
 from intent_parser import validate
-from ripple_flow import event_updates
+from botocore.exceptions import ClientError
+
+from ripple_flow import event_updates, schedule_version
 from scheduler import plan
 
 table = boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"])
@@ -40,6 +42,22 @@ def approve_handler(event, context):
     if not option:
         return _resp(400, {"error": "unknown option_key",
                            "valid": [o["key"] for o in p["options"]]})
+
+    # Exactly-once: refuse a preview made against an older schedule, and let
+    # only one approval win per schedule state even if two requests race.
+    version = schedule_version(events)
+    sent = body.get("base_version")
+    if sent is not None and sent != version:
+        return _resp(409, {"error": "The schedule changed since this preview. "
+                                    "Plan the change again."})
+    try:
+        table.put_item(Item={"pk": PK, "sk": f"APPROVAL#{version}",
+                             "created_at": int(time.time())},
+                       ConditionExpression="attribute_not_exists(sk)")
+    except ClientError as e:
+        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return _resp(409, {"error": "This change was already approved."})
+        raise
 
     run_id = f"r{int(time.time())}{secrets.token_hex(2)}"
     keep = ("id", "name", "vendor", "start", "end", "old_start", "old_end")

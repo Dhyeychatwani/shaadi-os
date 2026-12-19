@@ -147,26 +147,6 @@ Resources:
             Path: /seed/large
             Method: POST
 
-  LargeSeedFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      CodeUri: functions/
-      Handler: large_seed.large_handler
-      Timeout: 60
-      Environment:
-        Variables:
-          TABLE_NAME: !Ref WeddingTable
-      Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref WeddingTable
-      Events:
-        SeedLarge:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref Api
-            Path: /seed/large
-            Method: POST
-
   SchedulePreviewFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -184,6 +164,25 @@ Resources:
           Properties:
             ApiId: !Ref Api
             Path: /schedule/preview
+            Method: POST
+
+  WhatIfFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: whatif.whatif_handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref WeddingTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref WeddingTable
+      Events:
+        WhatIf:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /schedule/whatif
             Method: POST
 
   RippleFunction:

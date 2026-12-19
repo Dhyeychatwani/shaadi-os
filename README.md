@@ -41,6 +41,14 @@ rule that could not be met is explained in plain words.
 - The system parses it, recomputes the whole day with a dependency-graph scheduler
   (no vendor double-booking, fixed muhurat start times, hard deadlines), and offers two options with trade-offs.
 - Impossible conflicts are reported instead of hidden.
+- **Spare time and critical path.** A backward pass over the dependency graph gives every event its slack
+  (how much it can slip before a dependant, the same vendor's next job, a deadline or a fixed muhurat breaks).
+  Zero slack means critical path.
+- **"Protect the muhurat" option.** When a fixed-time event would start late, flexible events before it are trimmed
+  (nearest first) and the day is re-planned. It is offered only when it changes the outcome.
+- **How late can it be?** `/schedule/whatif` replays the day with one event 0-240 minutes late and reports the exact
+  minute each rule first breaks. On the demo wedding the baraat can be 60 min late as planned, 90 min if flexible
+  events are shortened, and the pheras muhurat first breaks at 91 min. Read-only: nothing is saved or sent.
 - The planner approves. Only affected vendors get an email with a confirm link.
 - A Step Functions workflow waits, checks confirmations, and escalates to the planner with only the vendors who have not confirmed.
 
@@ -84,6 +92,16 @@ keyword/Hinglish parser as the fallback. In our AWS account, Bedrock model invoc
 ("Operation not allowed"), so the live system runs the deterministic parser. The `parser` field
 in the `/schedule/ripple` response always shows which parser actually ran.
 
+## Known limitations (honest status)
+
+- **Vendor email is a demo.** Vendors have no email addresses in the seed data and the SNS topic has a single
+  subscriber (the planner), so every "vendor email" is delivered to that one inbox. The Email outbox panel shows
+  exactly what each vendor would receive, and the confirm links are real.
+- **No authentication.** The API is open and uses one demo wedding. Do not put real guest data in it.
+- **Approvals are exactly-once.** `/schedule/ripple` returns a `base_version`; `/schedule/approve` rejects a preview
+  made against an older schedule (HTTP 409) and uses a DynamoDB conditional write so a repeated or racing approval
+  cannot shift the day twice.
+
 ## API
 
 | Method | Path | Purpose |
@@ -97,6 +115,7 @@ in the `/schedule/ripple` response always shows which parser actually ran.
 | POST | /seating/rsvp/parse | Parse a sentence into RSVP form fields |
 | POST | /schedule/preview | Preview a schedule |
 | POST | /schedule/ripple | Parse a change and produce two options |
+| POST | /schedule/whatif | Read-only sweep: how late can an event run before each rule breaks, plus spare time per event |
 | POST | /schedule/approve | Approve an option and start vendor notifications |
 | GET, POST | /v/{token} | Vendor confirmation page |
 
@@ -115,7 +134,7 @@ Confirm the SNS subscription email after the first deploy. Everything runs in ap
 
 Tests:
 cd backend
-python -m pip install pytest boto3
+python -m pip install pytest boto3 "moto[dynamodb]"
 python -m pytest tests -q
 
 Frontend:

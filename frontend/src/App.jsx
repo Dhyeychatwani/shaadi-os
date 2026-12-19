@@ -106,6 +106,8 @@ export default function App() {
   const [rsvpText, setRsvpText] = useState("");
   const [flow, setFlow] = useState(null);
   const [rsvpParsed, setRsvpParsed] = useState(null);
+  const [wi, setWi] = useState(null);
+  const [wiEvent, setWiEvent] = useState("baraat");
 
   const load = useCallback(async () => {
     try { setData(await call("/wedding")); } catch (e) { setErr(String(e.message || e)); }
@@ -125,8 +127,9 @@ export default function App() {
 
   const solveSeating = () => act("seat", async () => { setSeat(await call("/seating/solve", "POST")); await load(); });
   const runRipple = () => act("ripple", async () => setRipple(await call("/schedule/ripple", "POST", { text })));
+  const runWhatIf = () => act("whatif", async () => setWi(await call("/schedule/whatif", "POST", { event: wiEvent })));
   const approve = (o) => act("approve", async () => {
-    await call("/schedule/approve", "POST", { option_key: o.key, changes: ripple.changes });
+    await call("/schedule/approve", "POST", { option_key: o.key, changes: ripple.changes, base_version: ripple.base_version });
     setRipple(null); await load();
   });
   const loadLarge = () => act("large", async () => {
@@ -448,6 +451,48 @@ export default function App() {
                 ))}
               </section>
             )}
+
+            <section className="panel" style={{ marginTop: 20 }}>
+              <div className="panel-h">
+                <h3>How late can it be?</h3>
+                <span className="muted">Replays the whole day with one event running late. Nothing is saved or sent.</span>
+              </div>
+              <div className="toolbar" style={{ marginBottom: 0 }}>
+                <select style={inp} value={wiEvent} onChange={(e) => { setWiEvent(e.target.value); setWi(null); }}>
+                  {events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+                </select>
+                <button className="btn" disabled={!!busy} onClick={runWhatIf}>{busy === "whatif" ? "Replaying the day…" : "Find the breaking point"}</button>
+              </div>
+              {wi && (
+                <div style={{ marginTop: 14 }}>
+                  <div className={"alert " + (wi.safe_without_trimming === null ? "ok" : "warn")}>
+                    {wi.safe_without_trimming === null ? <Check size={16} /> : <Info size={16} />}
+                    <span>
+                      {wi.name}:{" "}
+                      {wi.safe_without_trimming === null
+                        ? `nothing breaks even at ${wi.max_min} min late.`
+                        : <>safe up to <b>{wi.safe_without_trimming} min</b> late as planned
+                            {wi.safe_with_trimming !== null && wi.safe_with_trimming > wi.safe_without_trimming
+                              && <>, <b>{wi.safe_with_trimming} min</b> if flexible events are shortened</>}.</>}
+                    </span>
+                  </div>
+                  {wi.breaks.length > 0 && (
+                    <ul className="notes">
+                      {wi.breaks.map((b) => (
+                        <li key={b.event + b.kind}>
+                          {b.name} {b.kind === "fixed_start" ? "misses its fixed muhurat time" : "passes its deadline"} from <b>+{b.first_fails_at_min} min</b>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="muted" style={{ marginBottom: 4 }}>Critical path today (zero spare time):</p>
+                  <div>
+                    {wi.slack.filter((s) => s.critical).map((s) => <span className="chip" key={s.id} style={{ marginRight: 6 }}>{s.name}</span>)}
+                    {wi.slack.filter((s) => s.critical).length === 0 && <span className="muted">none</span>}
+                  </div>
+                </div>
+              )}
+            </section>
 
             <section className="panel" style={{ marginTop: 20 }}>
               <div className="panel-h">
