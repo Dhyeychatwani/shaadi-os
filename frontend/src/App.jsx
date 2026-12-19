@@ -179,6 +179,25 @@ export default function App() {
     .sort((a, b) => (a.created_at || "").localeCompare(b.created_at || "") || a.sk.localeCompare(b.sk)) : [];
   const selTable = tables.find((t) => t.id === sel);
   const selGuests = byTable[sel] || [];
+  const downloadCsv = () => {
+    if (!arr?.assignment) return;
+    const tname = Object.fromEntries(tables.map((t) => [t.id, t.name]));
+    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = Object.entries(arr.assignment)
+      .map(([gid, tid]) => ({ g: gby[gid], tid }))
+      .filter((r) => r.g)
+      .sort((a, b) => a.tid.localeCompare(b.tid) || a.g.name.localeCompare(b.g.name));
+    const lines = [["Table", "Guest", "Group", "Age", "Wheelchair", "Needs warm spot"].map(q).join(",")];
+    for (const r of rows) {
+      lines.push([tname[r.tid] || r.tid, r.g.name, r.g.group, r.g.age,
+        r.g.wheelchair ? "yes" : "", r.g.needs_warm ? "yes" : ""].map(q).join(","));
+    }
+    const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "shaadi-os-seating.csv"; a.click();
+    URL.revokeObjectURL(url);
+  };
   const movedIds = new Set((rsvpRes?.moved || []).map((m) => m.id));
   const newIds = new Set(rsvpRes?.new_guest_ids || []);
   const fld = { display: "flex", flexDirection: "column", gap: 4, fontSize: 12 };
@@ -223,6 +242,7 @@ export default function App() {
             <div className="toolbar">
               <button className="btn" disabled={!!busy} onClick={solveSeating}>{busy === "seat" ? "Seating everyone…" : "Seat the guests"}</button>
               <button className="btn ghost" disabled={!!busy} onClick={runFlow}>{busy === "flow" ? "Running workflow..." : "Run as workflow"}</button>
+              {arr?.assignment && <button className="btn ghost" onClick={downloadCsv}>Download CSV</button>}
               {arr && <span className="muted">Penalty score <span className="mono">{arr.cost}</span> (lower is better)</span>}
             </div>
             {flow && (
